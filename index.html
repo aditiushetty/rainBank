@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RainBank – Rooftop Rainwater Planner</title>
+<meta name="description" content="Draw your roof on a satellite map and see how much rainwater it can collect, what tank to buy, and how much you save.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <p class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-3.6 4.6-6.5 8.4-6.5 11.6a6.5 6.5 0 0 0 13 0c0-3.2-2.9-7-6.5-11.6z"/></svg>
+      RainBank
+    </p>
+    <h1>How much rain can your roof catch?</h1>
+    <p class="lede">Draw your roof on the satellite map. RainBank downloads ten years of daily rainfall for that exact spot and works out how much water you could collect, what size tank makes sense, and what it saves you.</p>
+  </div>
+</header>
+
+<main class="band main">
+  <div class="wrap grid">
+
+    <section class="mapcol" aria-label="Map">
+      <div class="toolbar">
+        <form id="searchForm" class="search" role="search">
+          <label class="sr" for="searchInput">Search a place or address</label>
+          <input id="searchInput" type="search" placeholder="Search a place or address" autocomplete="off">
+          <button type="submit" class="btn">Search</button>
+        </form>
+        <div class="tools">
+          <label class="sr" for="preset">Jump to an area</label>
+          <select id="preset">
+            <option value="">Jump to an area…</option>
+          </select>
+          <button type="button" class="btn ghost" id="locateBtn">Use my location</button>
+        </div>
+        <ul id="searchResults" class="results" hidden></ul>
+      </div>
+
+      <div class="drawbar">
+        <button type="button" class="btn primary" id="drawBtn">Draw a roof</button>
+        <button type="button" class="btn ghost" id="undoBtn" disabled>Undo point</button>
+        <button type="button" class="btn ghost" id="finishBtn" disabled>Finish roof</button>
+        <button type="button" class="btn ghost" id="clearBtn" disabled>Clear all</button>
+        <p id="drawHint" class="hint">Zoom in on a building, press <b>Draw a roof</b>, then click each corner of the roof.</p>
+      </div>
+
+      <div class="mapwrap">
+        <div id="map" role="application" aria-label="Satellite map. Use Draw a roof, then click the roof corners."></div>
+        <p id="mapNote" class="mapnote" hidden></p>
+      </div>
+      <ul id="roofList" class="rooflist"></ul>
+    </section>
+
+    <aside class="result" aria-live="polite">
+      <p class="label">This roof can catch</p>
+      <p class="big" id="bigLitres">–</p>
+      <p class="sub" id="bigSub">of rainwater in an average year</p>
+
+      <div class="tankrow">
+        <svg class="tank" viewBox="0 0 120 150" aria-hidden="true">
+          <defs>
+            <clipPath id="tankClip"><rect x="14" y="16" width="92" height="124" rx="10"/></clipPath>
+          </defs>
+          <rect x="14" y="16" width="92" height="124" rx="10" class="tank-body"/>
+          <g clip-path="url(#tankClip)">
+            <rect id="water" x="14" y="16" width="92" height="124" class="tank-water"/>
+          </g>
+          <rect x="14" y="16" width="92" height="124" rx="10" class="tank-edge"/>
+          <rect x="44" y="6" width="32" height="12" rx="3" class="tank-lid"/>
+          <line x1="20" y1="47" x2="30" y2="47" class="tick"/><line x1="20" y1="78" x2="34" y2="78" class="tick"/><line x1="20" y1="109" x2="30" y2="109" class="tick"/>
+        </svg>
+        <div>
+          <p class="label">Recommended tank</p>
+          <p class="mid" id="tankSize">–</p>
+          <p class="small" id="pctLine">–</p>
+        </div>
+      </div>
+
+      <dl class="stats">
+        <div><dt>Water used from the tank</dt><dd id="usedYear">–</dd></div>
+        <div><dt>Money saved vs tanker water</dt><dd id="savedYear">–</dd></div>
+        <div><dt>Extra water for a recharge pit</dt><dd id="rechargeYear">–</dd></div>
+        <div><dt>In the driest recent year</dt><dd id="driestYear">–</dd></div>
+      </dl>
+      <p class="source" id="sourceLine">Loading rainfall data…</p>
+      <button type="button" class="btn small-btn" id="retryBtn" hidden>Try live data again</button>
+    </aside>
+
+  </div>
+</main>
+
+<section class="band inputs" aria-labelledby="inputsTitle">
+  <div class="wrap">
+    <h2 id="inputsTitle">Your details</h2>
+    <form id="inputsForm" class="fields" novalidate>
+      <div class="field">
+        <label for="areaInput">Roof area</label>
+        <div class="unitrow">
+          <input id="areaInput" type="number" min="0" step="1" inputmode="decimal">
+          <select id="areaUnit" aria-label="Area unit">
+            <option value="m2">m²</option>
+            <option value="sqft">sq ft</option>
+          </select>
+        </div>
+        <p class="help" id="areaHelp">Filled in from the roofs you draw. You can also type it.</p>
+      </div>
+      <div class="field">
+        <label for="roofType">Roof type</label>
+        <select id="roofType"></select>
+        <p class="help">Smoother roofs lose less water.</p>
+      </div>
+      <div class="field">
+        <label for="people">People using the water</label>
+        <input id="people" type="number" min="0" step="1" value="4" inputmode="numeric">
+        <p class="help">Family members, or students and staff for a college.</p>
+      </div>
+      <div class="field">
+        <label for="lpcd">Litres per person per day</label>
+        <input id="lpcd" type="number" min="0" step="5" value="135" inputmode="numeric">
+        <p class="help">135 is the standard for city homes. Offices and colleges use about 45.</p>
+      </div>
+      <div class="field">
+        <label for="price">Tanker price (₹ per 1,000 L)</label>
+        <input id="price" type="number" min="0" step="10" value="100" inputmode="numeric">
+        <p class="help">Bengaluru's 2024 price cap was ₹600 for a 6,000 L tanker. Real prices are often higher.</p>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="band charts" aria-label="Charts">
+  <div class="wrap twocol">
+    <figure class="card">
+      <h2>Month by month</h2>
+      <p class="cap">Rain this roof can catch (bars) against the water you use (line). The gap from December to April is why a tank alone can't cover the whole year.</p>
+      <div class="fig"><canvas id="monthChart" aria-label="Monthly rainwater collected versus water used"></canvas></div>
+    </figure>
+    <figure class="card">
+      <h2>Bigger tank, more water used, up to a point</h2>
+      <p class="cap" id="tankCap">Share of your yearly water need covered by each tank size, from a day-by-day simulation.</p>
+      <div class="fig"><canvas id="tankChart" aria-label="Share of water need covered by tank size"></canvas></div>
+    </figure>
+  </div>
+</section>
+
+<section class="band scale">
+  <div class="wrap">
+    <p class="scale-text" id="scaleText">–</p>
+  </div>
+</section>
+
+<section class="band method" aria-labelledby="methodTitle">
+  <div class="wrap">
+    <h2 id="methodTitle">How RainBank works it out</h2>
+    <ol class="steps">
+      <li><b>Roof area.</b> The corners you click are turned into a polygon, and its area is measured in square metres.</li>
+      <li><b>Rainfall.</b> Daily rainfall for the last ten full years at the roof's location comes from the Open-Meteo historical weather service. If it can't be reached, RainBank falls back to Bengaluru's long-term monthly averages (1991–2020).</li>
+      <li><b>Water caught.</b> 1 mm of rain on 1 m² of roof gives 1 litre. So water caught = area × rainfall × runoff coefficient (the share that reaches the pipe after splashing, evaporation and leaks).</li>
+      <li><b>Tank size.</b> RainBank replays all ten years day by day for each tank size: rain fills the tank, overflow goes to a recharge pit, and the household draws its daily need. It picks the smallest tank that gives at least 90% of what the biggest tank would.</li>
+    </ol>
+    <div class="scroll">
+      <table class="coef">
+        <thead><tr><th>Roof type</th><th>Runoff coefficient</th></tr></thead>
+        <tbody id="coefBody"></tbody>
+      </table>
+    </div>
+    <p class="note">Limits: the rainfall data is a reanalysis on a grid of roughly 10–25 km, so it shows the area's rain, not one rooftop's. Results are planning estimates, not an engineering design.</p>
+  </div>
+</section>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p>Rainfall: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Long-term normals: India Meteorological Department. Map tiles: Esri and partners. Place search: Photon and Nominatim, © OpenStreetMap contributors.</p>
+    <p>EVS assignment: Design a Digital Solution for an Environmental Problem · Sathwik A Shetty, CSE, RVITM</p>
+  </div>
+</footer>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/chart.umd.js"></script>
+<script src="rain.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
